@@ -31,11 +31,12 @@ export default {
         const ip = request.headers.get("CF-Connecting-IP") ?? "local";
         if (!(await env.LIMITADOR.limit({ key: `represados:${ip}` })).success) return erro("limite_requisicoes");
         if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BYTES_REPRESADOS) return erro("requisicao_invalida");
-        const bruto = await request.text();
-        if (bruto.length > MAX_BYTES_REPRESADOS) return erro("requisicao_invalida");
+        // Conta bytes (acento ocupa mais de um), não caracteres.
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength > MAX_BYTES_REPRESADOS) return erro("requisicao_invalida");
         let corpo: unknown;
         try {
-          corpo = JSON.parse(bruto);
+          corpo = JSON.parse(new TextDecoder().decode(bytes));
         } catch {
           return erro("requisicao_invalida");
         }
@@ -58,12 +59,13 @@ export default {
         if (!success) return erro("limite_requisicoes");
 
         if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BYTES_CORPO) return erro("texto_muito_extenso");
-        const bruto = await request.text();
-        if (bruto.length > MAX_BYTES_CORPO) return erro("texto_muito_extenso");
+        // Conta bytes (acento ocupa mais de um), não caracteres.
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength > MAX_BYTES_CORPO) return erro("texto_muito_extenso");
 
         let corpo: unknown;
         try {
-          corpo = JSON.parse(bruto);
+          corpo = JSON.parse(new TextDecoder().decode(bytes));
         } catch {
           return erro("requisicao_invalida");
         }

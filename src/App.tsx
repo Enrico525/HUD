@@ -55,7 +55,15 @@ export function App() {
   const dia = useMemo(() => base && separarRepresados(base.recibos, base.repasses, represados), [base, represados]);
   const jaPagos = useMemo(() => (base && dia ? jaPagosAntes(dia.repasses, base.anteriores) : []), [base, dia]);
   const casos = useMemo(
-    () => dia && conferirSem(dia.recibos, dia.repasses, new Set([...removidos, ...jaPagos.map((j) => j.id).filter((id) => !liberados.has(id))])),
+    () =>
+      dia &&
+      conferirSem(
+        dia.recibos,
+        dia.repasses,
+        new Set([...removidos, ...jaPagos.map((j) => j.id).filter((id) => !liberados.has(id))]),
+        // Metade represada separada nesta leva (a outra metade é paga no dia): falta esperada.
+        new Set(dia.separados.map((r) => r.contrato)),
+      ),
     [dia, removidos, jaPagos, liberados],
   );
   const [pagina, setPagina] = useState<Pagina>("geral");

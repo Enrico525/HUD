@@ -200,6 +200,20 @@ describe("represados", () => {
     }
   });
 
+  it("conta o limite do corpo em bytes: acento ocupa dois", async () => {
+    const env = await ambiente();
+    // ~2,1 milhões de caracteres, mas ~4,2 MB: passa do limite de 4 MB.
+    const r = await worker.fetch(
+      new Request(`${URL_APP}/api/analisar`, {
+        method: "POST",
+        headers: { Origin: URL_APP, "X-Requested-With": "plataforma-financeira", "Content-Type": "application/json", Cookie: `${COOKIE_SESSAO}=${await criarSessao("maria silva", env)}` },
+        body: JSON.stringify({ x: "é".repeat(2_100_000) }),
+      }),
+      env,
+    );
+    expect(await r.json()).toEqual({ erro: "texto_muito_extenso" });
+  });
+
   it("recusa pedido de outra origem ou fora do formato", async () => {
     const env = await ambiente({ REPRESADOS: LISTA });
     expect((await worker.fetch(pedir({ nomes: ["x"] }, { Origin: "https://outro.exemplo" }), env)).status).toBe(400);

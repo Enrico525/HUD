@@ -54,6 +54,9 @@ sistema NIDO. A conferência roda **no navegador, com regras fixas e sem IA** (`
   apontamentos e conferidos (ficam na tela de resultado). Recibo sem extrato e extrato só de caução ficam fora.
 - Extrato excluído pela pessoa (11/2026): o contrato sai do resultado e do relatório, em vez de virar "recibo sem
   extrato" (`conferirSem`).
+- Mesmo contrato e mesma conta de destino (banco + agência + conta) na tabela de pagamentos (27/11/2026): as linhas
+  ficam juntas, cada uma com "Repasse i de n · extrato nº", e uma linha de soma em destaque (tela e impressão). Os
+  totais não mudam; cada repasse continua com Excluir e troca de conta próprios.
 - Taxa de intermediação (11/2026): o normal é 100% do aluguel, mas varia conforme o acordo (fora do PDF); diferente
   de 100% continua indo para conferência manual.
 - Taxa Adm no recibo (11/2026): só é certa por acordo do contrato (ex.: 7840), então vira conferência manual.
@@ -66,10 +69,17 @@ sistema NIDO. A conferência roda **no navegador, com regras fixas e sem IA** (`
   dígitos contam; nas tabelas de pagamento é o valor mostrado, já sem caução).
 - Titular da conta na impressão (11/2026): o NIDO não tem campo de beneficiário; só na impressão, a "Descrição" do
   extrato (quando existe) vai em destaque na coluna Proprietário e o nome do proprietário fica menor embaixo. Na tela
-  nada muda. Descrição só com símbolos (o NIDO traz "***" em cadastros sem observação) é ignorada.
+  nada muda. Descrição só com símbolos (o NIDO traz "***" em cadastros sem observação) é ignorada; número no começo
+  ("1 - José", 15188, 27/11/2026) sai, na tela e na impressão.
+- Extrato faltando em contrato partilhado (01/12/2026): com só parte dos proprietários nos arquivos, cada parte
+  continua conferida pelo percentual, mas o contrato vira **divergência** (a outra parte não seria paga: 12344 em
+  26/11). Fica só aviso quando a falta tem motivo: extrato removido pela pessoa, já pago em lote anterior, represado
+  separado nessa leva (`explicados` em `conferir`; a página Represados do HUD ainda é só esqueleto).
 - Extrato em duas versões (11/2026): mesmo número e proprietário com conteúdo diferente é divergência (antes o
   primeiro ficava em silêncio); cópia idêntica continua contando uma vez.
 - Taxa ADM sem linha "Aluguel" (acordos, 11/2026): conferência manual, sem calcular a base.
+- Linha "Taxa Adm" (27/11/2026): além de "Taxa ADM./Aluguel", o NIDO às vezes escreve só "Taxa Adm" (15210, 13735);
+  é a mesma taxa ADM (o NIDO soma no "Total Taxa Adm"). "Taxa Adm" seguida de outro texto não conta.
 - Troca de conta à mão (11/2026): na tabela de pagamentos, qualquer repasse (mesmo com banco no extrato) pode ser
   mudado de conta ("Pagar pelo Itaú/Bradesco"); usa as mesmas `escolhas` do "sem banco" (`contaDoRepasse`), só em
   memória, e a impressão mostra "Conta trocada à mão". (Criada para o 14481, que no fim estava certo: contrato
@@ -88,7 +98,9 @@ sistema NIDO. A conferência roda **no navegador, com regras fixas e sem IA** (`
   Expediente" sem "de" também fica retida (8867).
 - Honorário judicial (11/2026): fica sempre com a Special (retido, como a taxa de expediente).
 - Vários repasses na mesma competência (11/2026): só é duplicidade com o mesmo vencimento; vencimentos diferentes são
-  boletos diferentes (inquilino que estava devendo, acordo: 14990).
+  boletos diferentes (inquilino que estava devendo, acordo: 14990). No mesmo vencimento, dois recibos diferentes,
+  cada um com o extrato que credita só lançamentos dele, também são boletos diferentes (`separarBoletos`, 14682,
+  27/11/2026: multa rescisória + dif. de aluguel; antes o 2º extrato saía da soma).
 - Aviso de versão nova (11/2026): a cada 30 s e ao voltar para a aba, o app compara o `/assets/index-*.js` do
   index.html do servidor com o carregado (`AvisoAtualizacao.tsx`) e mostra "Atualizar agora". Atualizar limpa a tela.
 - Represados sem banco (26/11/2026): do FinanceiroSPL veio só a separação, sem Supabase. Os nomes (11) ficam no Secret

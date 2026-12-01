@@ -3,10 +3,11 @@ import { flushSync } from "react-dom";
 import { CONTA_BRADESCO, CONTA_ITAU, chaveRepasse, contaDeSaida, contaDoRepasse, reais, totais, type Caso, type Conta, type JaPago, type Manual } from "../nido/conferir";
 import { valorDigitado, type Repasse } from "../nido/ler";
 import type { Modo } from "../App";
-import { normalizarNome } from "../../shared/credenciais";
+import { nomeSimples, normalizarNome } from "../../shared/credenciais";
 
 // O NIDO às vezes traz a Descrição só com "***" (cadastro sem observação): sem letra nem número, não conta.
-const descricaoUtil = (d: string) => (/[\p{L}\d]/u.test(d) ? d : "");
+// O cadastro do NIDO às vezes numera o titular ("1 - José", 15188): o número sai.
+const descricaoUtil = (d: string) => (/[\p{L}\d]/u.test(d) ? d.replace(/^\s*\d+\s*[-–]\s*/, "") : "");
 
 const ROTULO = { divergencia: "Divergência", manual: "Conferir", aviso: "Aviso" } as const;
 const PESO = { divergencia: 0, manual: 1, aviso: 2 } as const;
@@ -364,6 +365,12 @@ function Relatorio({ casos, represados, secoes, escolhas, aoEscolher, aoFechar, 
       {([CONTA_ITAU, CONTA_BRADESCO, ""] as const).map((conta) => {
         const linhas = pagamentos.filter((p) => p.conta === conta);
         if (!linhas.length) return null;
+        // Mesmo contrato e mesma conta de destino (ex.: dois boletos do 14682): linhas juntas e uma soma em destaque.
+        const mesmaConta = new Map<string, typeof linhas>();
+        for (const p of linhas) {
+          const k = p.r.banco && p.r.pagamento.conta ? `${p.c.contrato}|${nomeSimples(p.r.banco)}|${p.r.pagamento.agencia}|${p.r.pagamento.conta}` : p.r.id;
+          mesmaConta.set(k, [...(mesmaConta.get(k) ?? []), p]);
+        }
         return (
           <section key={conta || "sem"} className="pagamentos">
             <h3>
@@ -380,13 +387,16 @@ function Relatorio({ casos, represados, secoes, escolhas, aoEscolher, aoFechar, 
                 </tr>
               </thead>
               <tbody>
-                {linhas.map(({ c, r, conta: atual }) => {
+                {[...mesmaConta.values()].flatMap((grupo) => [
+                  ...grupo.map(({ c, r, conta: atual }, i) => {
                   const titular = descricaoUtil(r.pagamento.descricao);
+                  const junto = grupo.length > 1;
                   return (
-                    <tr key={r.id} className={pagamentoAchado(c.contrato, r.proprietario, r.valor - r.caucao) ?undefined : "oculto-na-tela"}>
+                    <tr key={r.id} className={[pagamentoAchado(c.contrato, r.proprietario, r.valor - r.caucao) ? "" : "oculto-na-tela", junto ? "pagamentos__parte" : ""].join(" ").trim() || undefined}>
                       <td>
                         <strong className="pagamentos__destaque">{c.contrato}</strong>
                         <span className="caso__meta">{c.competencia && `comp. ${c.competencia}`}</span>
+                        {junto && <span className="caso__meta">Repasse {i + 1} de {grupo.length} · extrato nº {r.id.split("|")[0]}</span>}
                         {c.status !== "ok" && !c.aceito && <span className={`selo selo--${c.status === "divergencia" ? "divergencia" : "manual"}`}>{titulo[c.status]}</span>}
                       </td>
                       <td>
@@ -431,7 +441,21 @@ function Relatorio({ casos, represados, secoes, escolhas, aoEscolher, aoFechar, 
                       </td>
                     </tr>
                   );
-                })}
+                  }),
+                  grupo.length > 1 && (
+                    <tr
+                      key={`soma-${grupo[0].r.id}`}
+                      className={`pagamentos__soma${grupo.some(({ c, r }) => pagamentoAchado(c.contrato, r.proprietario, r.valor - r.caucao)) ? "" : " oculto-na-tela"}`}
+                    >
+                      <td colSpan={3}>
+                        <strong>Contrato {grupo[0].c.contrato}: {grupo.length} repasses diferentes para a mesma conta</strong>
+                      </td>
+                      <td className="pagamentos__valor">
+                        <strong>{reais(grupo.reduce((n, { r }) => n + r.valor - r.caucao, 0))}</strong>
+                      </td>
+                    </tr>
+                  ),
+                ])}
               </tbody>
             </table>
           </section>
@@ -524,7 +548,8 @@ export function Resultado({ casos: originais, modo, represados, jaPagos, aoLiber
   const [aceitos, setAceitos] = useState<Set<string>>(new Set());
   const [escolhas, setEscolhas] = useState<Record<string, Conta>>({});
   const [manuais, setManuais] = useState<Manual[]>([]);
-  const id = (c: Caso) => `${c.contrato}|${c.vencimento}`;
+  // Dois boletos no mesmo vencimento viram dois casos (separarBoletos): o arquivo/página diferencia.
+  const id = (c: Caso) => `${c.contrato}|${c.vencimento}|${c.onde[0] ?? ""}`;
   const casos: Visto[] = originais.map((c) => (aceitos.has(id(c)) ? { ...c, status: "ok", aceito: true } : c));
   const aceitar = (c: Caso, sim: boolean) =>
     setAceitos((atual) => {

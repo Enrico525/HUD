@@ -258,6 +258,14 @@ describe("conferência recibo × repasse", () => {
     expect(textos([RECIBO_NORMAL], [errada])[0]).toMatch(/Taxa ADM de R\$ 120,00; o esperado é R\$ 100,00/);
   });
 
+  it("linha \"Taxa Adm\" (sem /Aluguel) é a taxa ADM (15210)", () => {
+    const ex = repasse(REPASSE_NORMAL.linhas.map((l) => [l.historico === "Taxa ADM./Aluguel" ? "Taxa Adm" : l.historico, l.bruto, l.credito > 0] as [string, number, boolean]));
+    expect(textos([RECIBO_NORMAL], [ex])).toEqual([]);
+    // "Taxa Adm" com outro texto depois não é a linha da taxa ADM.
+    const outra = repasse(REPASSE_NORMAL.linhas.map((l) => [l.historico === "Taxa ADM./Aluguel" ? "Taxa Adm Condomínio" : l.historico, l.bruto, l.credito > 0] as [string, number, boolean]));
+    expect(textos([RECIBO_NORMAL], [outra])).toContain("divergencia: Taxa ADM não descontada.");
+  });
+
   it("taxa ADM sem linha de aluguel (acordo) vai para conferência manual", () => {
     const acordo = repasse([["Acordo ref. aos boletos Alugueis 1/12", 167052, true], ["Taxa ADM./Aluguel - DOC: 1", 8353, false]], {
       situacao: "Aluguel Garantido", // extrato sem recibo é normal: a conferência roda só com o extrato
@@ -379,6 +387,19 @@ describe("conferência recibo × repasse", () => {
     expect(textos([RECIBO_NORMAL], [REPASSE_NORMAL, outro])[0]).toMatch(/^divergencia: Mais de um repasse na competência 10\/2026/);
   });
 
+  it("dois boletos no mesmo vencimento, cada um com seu recibo e extrato, são conferidos separados (14682)", () => {
+    const multa = recibo([["Multa Rescisória 50%", 100000, 0], ["Taxa de Expediente", 750, 0]], { pagina: 1 });
+    const dif = recibo([["Dif. 8 dias aluguel", 30000, 0], ["Taxa de Expediente", 750, 0]], { pagina: 2 });
+    const exMulta = repasse([["Multa Rescisória 50%", 100000, true], ["Taxa ADM./Aluguel", 5000, false]], { numero: "1", pagina: 1 });
+    const exDif = repasse([["Dif. 8 dias aluguel", 30000, true], ["Taxa ADM./Aluguel", 1500, false]], { numero: "2", pagina: 2 });
+    const casos = conferir([dif, multa], [exMulta, exDif]);
+    expect(casos.map((c) => c.repasses.map((r) => r.valor))).toEqual([[28500], [95000]]);
+    expect(casos.flatMap((c) => c.apontamentos).filter((a) => a.tipo === "divergencia")).toEqual([]);
+    expect(totais(casos).geral).toBe(123500);
+    // Recibos iguais: não dá para saber de qual é cada extrato, a duplicidade continua apontada.
+    expect(status([multa, { ...multa, pagina: 2, pago: 1 }], [exMulta, { ...exMulta, numero: "2" }])).toEqual(["divergencia"]);
+  });
+
   it("o mesmo recibo/extrato em dois arquivos não é duplicidade", () => {
     const copiaRecibo = { ...RECIBO_NORMAL, arquivo: "outro.pdf", pagina: 9 };
     const copiaRepasse = { ...REPASSE_NORMAL, arquivo: "outro.pdf", pagina: 9 };
@@ -424,10 +445,29 @@ describe("conferência recibo × repasse", () => {
       pago: aluguel - 15100,
     });
     // Caso real: NIDO calcula 33,333…% (3.020,06) e imprime 33,33% (3.019,79).
-    const [ok] = conferir([r], [so(302006)]);
+    // Falta explicada (represado, removido, já pago): só aviso.
+    const [ok] = conferir([r], [so(302006)], new Set(["100"]));
     expect(ok.status).toBe("ok");
     expect(ok.apontamentos.map((a) => a.tipo)).toEqual(["aviso"]);
     expect(textos([r], [so(250000)])[0]).toMatch(/^divergencia: "Aluguel": parte de R\$ 2\.500,00 não confere com 33,33%/);
+    // Sem motivo (12344, 26/11/2026): a outra parte não seria paga, então é divergência.
+    const [falta] = conferir([r], [so(302006)]);
+    expect(falta.status).toBe("divergencia");
+    expect(falta.apontamentos.map((a) => a.texto)).toEqual([expect.stringMatching(/^Falta o extrato de parte dos proprietários/)]);
+  });
+
+  it("metade removida pela pessoa: a outra metade fica só com aviso", () => {
+    const metade = (proprietario: string, numero: string) =>
+      repasse([["Aluguel", 200000, true, 0.5], ["Taxa ADM./Aluguel", 10000, false, 0.5]], { numero, proprietario });
+    const a = metade("A", "1");
+    const b = metade("B", "2");
+    const r = recibo([["Aluguel", 200000, 0]]);
+    expect(conferirSem([r], [a, b], new Set()).map((c) => c.status)).toEqual(["ok"]);
+    const [c] = conferirSem([r], [a, b], new Set([idRepasse(b)]));
+    expect(c.status).toBe("ok");
+    expect(c.apontamentos.map((x) => x.tipo)).toEqual(["aviso"]);
+    // Sem remover, só com uma metade no arquivo: divergência.
+    expect(conferir([r], [a]).map((x) => x.status)).toEqual(["divergencia"]);
   });
 
   it("pré-cadastro: repassa sem taxa ADM quando recibo bate em proprietário, endereço e contrato", () => {
