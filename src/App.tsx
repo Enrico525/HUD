@@ -166,20 +166,33 @@ export function App() {
     setArquivos(modo === "um" ? { ...arquivos, repasses: [] } : VAZIO);
   };
 
-  // Extratos adicionados com o resultado na tela: tudo o que havia do mesmo contrato e vencimento sai e entram só os
-  // novos (versão corrigida, 01/12/2026); os outros contratos e os outros vencimentos do contrato continuam.
+  // Recibos e extratos adicionados com o resultado na tela: tudo o que havia do mesmo contrato e vencimento sai e
+  // entram só os novos (versão corrigida, 01/12/2026; recibos esquecidos, 02/12/2026); os outros contratos e os
+  // outros vencimentos do contrato continuam. No modo "um", os recibos carregados são os da conferência.
+  const recibosExtras = modo === "um" ? [] : arquivos.recibos;
   const analisarDeNovo = async () => {
     const novos = lidos(arquivos.repasses);
+    const novosRecibos = lidos(recibosExtras);
     const nomes = await separar(novos);
     if (!nomes) return;
     setRepresados((s) => new Set([...s, ...nomes]));
     const ids = new Set(novos.map(idRepasse));
-    const trocados = new Set(novos.map((r) => `${r.contrato}|${r.vencimento}`));
-    setBase((b) => b && { ...b, repasses: [...b.repasses.filter((r) => !trocados.has(`${r.contrato}|${r.vencimento}`)), ...novos] });
+    const chave = (r: { contrato: string; vencimento: string }) => `${r.contrato}|${r.vencimento}`;
+    const trocados = new Set(novos.map(chave));
+    const recibosTrocados = new Set(novosRecibos.map(chave));
+    setBase(
+      (b) =>
+        b && {
+          ...b,
+          recibos: [...b.recibos.filter((r) => !recibosTrocados.has(chave(r))), ...novosRecibos],
+          repasses: [...b.repasses.filter((r) => !trocados.has(chave(r))), ...novos],
+        },
+    );
     setRemovidos((s) => new Set([...s].filter((id) => !ids.has(id))));
-    setArquivos((s) => ({ ...s, repasses: [] }));
+    setArquivos((s) => ({ ...s, repasses: [], recibos: modo === "um" ? s.recibos : [] }));
   };
-  const extrasProntos = arquivos.repasses.length > 0 && arquivos.repasses.every((a) => a.estado === "ok");
+  const extras = [...recibosExtras, ...arquivos.repasses];
+  const extrasProntos = extras.length > 0 && extras.every((a) => a.estado === "ok");
 
   const pedirLimpeza = () => {
     if (casos && !confirm("Começar uma nova conferência? O resultado atual não poderá ser recuperado.")) return;
@@ -314,18 +327,30 @@ export function App() {
               </div>
 
               {casos && (
-                <section className="adicionar nao-imprimir" aria-label="Adicionar extratos">
-                  <SeletorPdf
-                    rotulo="Adicionar ou trocar extratos"
-                    plural={LADOS.repasses.plural}
-                    arquivos={arquivos.repasses}
-                    aoSelecionar={(f) => adicionar("repasses", f)}
-                    aoRemover={(id) => remover("repasses", id)}
-                  />
+                <section className="adicionar nao-imprimir" aria-label="Adicionar recibos e extratos">
+                  <div className="seletores">
+                    {modo !== "um" && (
+                      <SeletorPdf
+                        rotulo="Adicionar ou trocar recibos"
+                        plural={LADOS.recibos.plural}
+                        arquivos={arquivos.recibos}
+                        aoSelecionar={(f) => adicionar("recibos", f)}
+                        aoRemover={(id) => remover("recibos", id)}
+                      />
+                    )}
+                    <SeletorPdf
+                      rotulo="Adicionar ou trocar extratos"
+                      plural={LADOS.repasses.plural}
+                      arquivos={arquivos.repasses}
+                      aoSelecionar={(f) => adicionar("repasses", f)}
+                      aoRemover={(id) => remover("repasses", id)}
+                    />
+                  </div>
                   <p className="caso__meta">
-                    Os outros contratos continuam. Os extratos enviados aqui substituem tudo o que havia do mesmo
-                    contrato e vencimento (use para colocar a versão corrigida; em contrato partilhado, mande os
-                    extratos de todos os proprietários).
+                    Os outros contratos continuam. Os recibos e extratos enviados aqui substituem tudo o que havia
+                    do mesmo contrato e vencimento (use para o que ficou esquecido ou para a versão corrigida; em
+                    contrato partilhado, mande os extratos de todos os proprietários; com dois boletos no mesmo
+                    vencimento, mande os dois recibos).
                   </p>
                   <button type="button" className="botao" disabled={!extrasProntos} onClick={analisarDeNovo}>
                     Analisar de novo
