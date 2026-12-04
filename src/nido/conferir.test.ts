@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conferir, conferirSem, idRepasse, jaPagosAntes, separarRepresados, taxaAdmEsperada, totais } from "./conferir";
+import { compararComNido, conferir, conferirSem, idRepasse, jaPagosAntes, parteQueFalta, separarRepresados, taxaAdmEsperada, totais } from "./conferir";
 import type { LinhaRepasse, Recibo, Repasse } from "./ler";
 
 const V = "05/11/2026";
@@ -78,6 +78,17 @@ describe("taxa ADM", () => {
       ["Manutenção Elevador 2/4", 750000, false],
     ]).linhas;
     expect(taxaAdmEsperada(linhas, 60000)).toBe(15000); // 2.500,00 × 6%, como o NIDO
+  });
+
+  it("item de condomínio com nome de aluguel ou multa não entra na base (15138)", () => {
+    const linhas = repasse([
+      ["Aluguel 04/12 - Ref. 28/10/2026 a 27/11/2026", 175000, true],
+      ["Aluguel Salão de festas 11/10", 16210, true],
+      ["Multa check-in academia", 5000, true],
+      ["Multa Aluguel", 10000, true],
+      ["Juros", 1000, true],
+    ]).linhas;
+    expect(taxaAdmEsperada(linhas, 60000)).toBe(11160); // (1.750,00 + 100,00 + 10,00) × 6%
   });
 
   it("abono de benfeitoria não diminui a base", () => {
@@ -412,8 +423,24 @@ describe("conferência recibo × repasse", () => {
       { arquivo: "corrigido.pdf" },
     );
     expect(textos([RECIBO_NORMAL], [REPASSE_NORMAL, corrigido]).filter((t) => t.startsWith("divergencia: Extrato"))).toEqual([
-      "divergencia: Extrato de repasse nº 1 (DONO) veio em duas versões diferentes. Use “Adicionar ou trocar extratos” com a versão certa.",
+      "divergencia: Extrato de repasse nº 1 (DONO) veio em duas versões diferentes: fica fora da soma. Use “Adicionar ou trocar extratos” com a versão certa.",
     ]);
+  });
+
+  it("duas versões do mesmo extrato ficam fora da soma e aparecem as duas", () => {
+    const corrigido = { ...REPASSE_NORMAL, arquivo: "corrigido.pdf", pago: REPASSE_NORMAL.pago + 7000, linhas: [...REPASSE_NORMAL.linhas] };
+    const [c] = conferir([RECIBO_NORMAL], [REPASSE_NORMAL, corrigido]);
+    expect(c.repasses).toEqual([]);
+    expect(c.versoes?.map((v) => v.valor)).toEqual([REPASSE_NORMAL.pago, REPASSE_NORMAL.pago + 7000]);
+    expect(totais([c]).geral).toBe(0);
+  });
+
+  it("falta de parte dos proprietários é avisada mesmo em situação não prevista (Sinistro)", () => {
+    const r = recibo([["Aluguel 10/12", 200000, 0]]);
+    const metade = repasse([["Aluguel 10/12", 200000, true, 0.5], ["Taxa ADM./Aluguel", 10000, false, 0.5]], { situacao: "Sinistro" });
+    expect(textos([r], [metade])).toContain(
+      "divergencia: Falta o extrato de parte dos proprietários deste contrato: a parte deles não entrou no pagamento. Cada parte enviada foi conferida pelo percentual.",
+    );
   });
 
   it("vários proprietários: tolera 1 centavo de arredondamento por proprietário", () => {
@@ -564,5 +591,59 @@ describe("separarRepresados", () => {
   it("sem nomes na lista, nada muda", () => {
     const s = separarRepresados(recibos, [rA, rB], new Set());
     expect(s).toEqual({ recibos, repasses: [rA, rB], separados: [] });
+  });
+});
+
+describe("total do NIDO × soma do app", () => {
+  const fora = [
+    { motivo: "Duas versões", contrato: "15233", descricao: "extrato 1", valor: 7000 },
+    { motivo: "Depósito caução", contrato: "1", descricao: "", valor: 3000 },
+    { motivo: "Depósito caução", contrato: "2", descricao: "", valor: 4000 },
+  ];
+  const manual = [{ motivo: "Lançamento manual", contrato: "", descricao: "", valor: 500 }];
+
+  it("bate certinho: diferença zero e nada a explicar", () => {
+    expect(compararComNido(100000, 100000, fora, manual)).toEqual({ diferenca: 0, candidatos: [], explica: { itens: [], grupos: [] } });
+  });
+
+  it("app soma menos: acha o item e o grupo com o valor exato da diferença", () => {
+    const r = compararComNido(107000, 100000, fora, manual);
+    expect(r.diferenca).toBe(7000);
+    expect(r.explica.itens.map((i) => i.contrato)).toEqual(["15233"]);
+    expect(r.explica.grupos).toEqual(["Depósito caução"]); // 30,00 + 40,00
+  });
+
+  it("app soma mais: procura no que entrou a mais (lançamento manual)", () => {
+    const r = compararComNido(99500, 100000, fora, manual);
+    expect(r.diferenca).toBe(-500);
+    expect(r.explica.itens).toEqual(manual);
+  });
+
+  it("diferença sem explicação: devolve os candidatos para procurar à mão", () => {
+    const r = compararComNido(100100, 100000, fora, manual);
+    expect(r.explica).toEqual({ itens: [], grupos: [] });
+    expect(r.candidatos).toHaveLength(3);
+  });
+});
+
+describe("parte que falta em contrato partilhado", () => {
+  const metade = (proprietario: string, numero: string) =>
+    repasse([["Aluguel", 200001, true, 0.5], ["Taxa ADM./Aluguel", 10001, false, 0.5]], { numero, proprietario });
+  const r = recibo([["Aluguel", 200001, 0]]);
+
+  it("estima a parte de quem não veio e entra na comparação com o NIDO", () => {
+    const a = metade("A", "1");
+    const [c] = conferir([r], [a]);
+    // Aluguel 2.000,01 − 1.000,01 = 1.000,00; taxa 100,01 − 50,01 = 50,00 → 950,00 (1 centavo de folga por lançamento).
+    expect(c.parteFaltando).toEqual({ valor: 95000, tolerancia: 2 });
+    const candidato = { motivo: "Falta", contrato: "100", descricao: "", ...c.parteFaltando! };
+    expect(compararComNido(a.pago + 95001, a.pago, [candidato], []).explica.itens).toHaveLength(1);
+    expect(compararComNido(a.pago + 95010, a.pago, [candidato], []).explica.itens).toHaveLength(0);
+  });
+
+  it("com todos os proprietários, ou falta explicada (removido, represado), não estima nada", () => {
+    expect(conferir([r], [metade("A", "1"), metade("B", "2")])[0].parteFaltando).toBeUndefined();
+    expect(conferir([r], [metade("A", "1")], new Set(["100"]))[0].parteFaltando).toBeUndefined();
+    expect(parteQueFalta([repasse([["Aluguel", 1000, true]])])).toBeNull();
   });
 });

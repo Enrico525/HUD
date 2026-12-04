@@ -146,6 +146,9 @@ input:focus-visible + .botao, label.botao:focus-within { outline: 3px solid var(
 .resultado .caso + .caso { margin-top: 0.6rem; }
 .caso p { margin: 0 0 0.25rem; }
 .caso__meta { font-size: 0.8rem; opacity: 0.8; word-break: break-word; }
+.comparar { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; max-width: 40rem; }
+.comparar .alerta p, .comparar .alerta ul { margin: 0.25rem 0; }
+.comparar__ok { font-weight: 700; margin: 0; padding: 0.6rem 1rem; border-radius: var(--raio); background: var(--vinho); color: var(--creme); }
 .soma-lista { margin-top: 0.75rem; }
 .soma-lista summary { cursor: pointer; font-weight: 600; }
 .soma-lista__busca { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin-top: 0.5rem; }
@@ -177,6 +180,13 @@ input:focus-visible + .botao, label.botao:focus-within { outline: 3px solid var(
 .pagamentos__tabela td > * { display: block; }
 .pagamentos__tabela tr { break-inside: avoid; }
 .pagamentos__tabela .selo { display: inline-block; margin-top: 0.15rem; }
+/* Conta trocada à mão: quadro vinho (tela e impressão), com o botão de voltar à conta do extrato. */
+.troca {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; margin-top: 0.4rem; padding: 0.45rem 0.65rem;
+  background: var(--vinho); color: var(--creme); border-radius: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.troca .botao--texto, .troca .botao--texto:hover:not(:disabled) { color: var(--creme); }
+.troca :focus-visible { outline-color: var(--creme); }
 .pagamentos__valor { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pagamentos__valor .botao { display: inline; margin-top: 0.15rem; }
 .pagamentos__parte td:first-child { border-left: 4px solid var(--vinho); }
@@ -201,7 +211,6 @@ input:focus-visible + .botao, label.botao:focus-within { outline: 3px solid var(
   .topo, .aviso-topo, .subtitulo, .lateral, .alerta, .nao-imprimir, .conteudo > .acoes { display: none !important; }
   body, .relatorio { background: #fff; color: #000; }
   .relatorio { border: none; padding: 0; }
-  .pagamentos__secundario { font-size: 0.85rem; font-weight: 400; }
 }
 .resultado summary { cursor: pointer; }
 .resultado summary h2 { display: inline; font-size: 1.1rem; }
@@ -227,8 +236,11 @@ input:focus-visible + .botao, label.botao:focus-within { outline: 3px solid var(
 .totais__inclui { display: block; font-weight: 400; }
 .totais__sem-banco th, .totais__sem-banco td { background: var(--vinho); color: var(--creme); }
 .sem-banco { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--linha); border-radius: var(--raio); }
-.sem-banco--pendente { border: 3px solid var(--vinho); }
+/* Repasses sem conta no extrato: sempre em destaque, na tela e na impressão (pedido de 03/12/2026). */
+.sem-banco--destaque { border: 2px solid var(--vinho); border-left-width: 6px; padding: 0.9rem 1rem; break-inside: avoid; }
+@media print { .sem-banco--destaque, .sem-banco--destaque .sem-banco__contrato { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 .sem-banco__titulo { margin: 0 0 0.5rem; }
+.sem-banco__titulo--destaque { font-size: 1.15rem; color: var(--vinho); }
 .sem-banco__contrato { font-size: 1.15rem; background: var(--vinho); color: var(--creme); padding: 0 0.4rem; border-radius: 4px; }
 .relatorio .sem-banco li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.35rem 0; border-top: 1px solid var(--linha); margin: 0; }
 .sem-banco__opcoes { display: flex; gap: 1rem; }

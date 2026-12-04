@@ -56,7 +56,8 @@ sistema NIDO. A conferência roda **no navegador, com regras fixas e sem IA** (`
   extrato" (`conferirSem`).
 - Mesmo contrato e mesma conta de destino (banco + agência + conta) na tabela de pagamentos (27/11/2026): as linhas
   ficam juntas, cada uma com "Repasse i de n · extrato nº", e uma linha de soma em destaque (tela e impressão). Os
-  totais não mudam; cada repasse continua com Excluir e troca de conta próprios.
+  totais não mudam; cada repasse continua com Excluir e troca de conta próprios. A agência é comparada só pelos 4
+  primeiros números (03/12/2026: no 11973 o NIDO trouxe "2423" num extrato e "2423-6" nos outros).
 - Taxa de intermediação (11/2026): o normal é 100% do aluguel, mas varia conforme o acordo (fora do PDF); diferente
   de 100% continua indo para conferência manual.
 - Taxa Adm no recibo (11/2026): só é certa por acordo do contrato (ex.: 7840), então vira conferência manual.
@@ -68,21 +69,35 @@ sistema NIDO. A conferência roda **no navegador, com regras fixas e sem IA** (`
   do proprietário (com letras, busca no nome sem acento/maiúscula). As duas também têm um campo de valor (só os
   dígitos contam; nas tabelas de pagamento é o valor mostrado, já sem caução).
 - Titular da conta na impressão (11/2026): o NIDO não tem campo de beneficiário; só na impressão, a "Descrição" do
-  extrato (quando existe) vai em destaque na coluna Proprietário e o nome do proprietário fica menor embaixo. Na tela
-  nada muda. Descrição só com símbolos (o NIDO traz "***" em cadastros sem observação) é ignorada; número no começo
+  extrato (quando existe) vai na coluna Proprietário **no lugar** do nome do proprietário (desde 03/12/2026; antes o
+  nome do proprietário ficava menor embaixo). Sem Descrição, sai o proprietário. Na tela nada muda.
+  Quadro "sem banco no extrato" na área da soma (03/12/2026): sempre em destaque com borda vinho (tela e impressão), mesmo
+  depois de escolhida a conta. Descrição só com símbolos (o NIDO traz "***" em cadastros sem observação) é ignorada; número no começo
   ("1 - José", 15188, 27/11/2026) sai, na tela e na impressão.
 - Extrato faltando em contrato partilhado (01/12/2026): com só parte dos proprietários nos arquivos, cada parte
   continua conferida pelo percentual, mas o contrato vira **divergência** (a outra parte não seria paga: 12344 em
   26/11). Fica só aviso quando a falta tem motivo: extrato removido pela pessoa, já pago em lote anterior, represado
   separado nessa leva (`explicados` em `conferir`; a página Represados do HUD ainda é só esqueleto).
 - Extrato em duas versões (11/2026): mesmo número e proprietário com conteúdo diferente é divergência (antes o
-  primeiro ficava em silêncio); cópia idêntica continua contando uma vez.
+  primeiro ficava em silêncio); cópia idêntica continua contando uma vez. Desde 01/12/2026 **nenhuma versão entra na
+  soma** (antes entrava a primeira: 15233, R$ 70 a menos que o lote do NIDO) e as duas aparecem em `Barrados`; a data
+  de emissão do NIDO é só o dia, então o app não sabe qual é a nova.
+- Adicionar ou trocar extratos (01/12/2026): "Analisar de novo" descarta tudo o que havia do mesmo contrato **e
+  vencimento** dos extratos novos (antes: só o mesmo número + proprietário); outros vencimentos do contrato ficam
+  (14014 tinha três meses na mesma leva).
+- Condomínio fora da base da taxa ADM (01/12/2026, financeiro): nenhum item de condomínio entra, mesmo com nome de
+  aluguel ou multa (15138: "Aluguel Salão de festas", "Multa check-in academia"; `ehDoCondominio`).
+- Extrato faltando em qualquer situação (01/12/2026): Sinistro, Jurídico e situações não previstas também conferem
+  as partes dos proprietários e avisam a falta (11403 vinha só com uma metade, sem aviso).
+- Inquilino com nome longo (02/12/2026): o resto do nome e o "Taxa Adm: n %" do cabeçalho quebram para a linha de
+  baixo; o leitor junta o nome e pega o percentual de lá (12655 aparecia como "percentual da taxa ADM não encontrado").
 - Taxa ADM sem linha "Aluguel" (acordos, 11/2026): conferência manual, sem calcular a base.
 - Linha "Taxa Adm" (27/11/2026): além de "Taxa ADM./Aluguel", o NIDO às vezes escreve só "Taxa Adm" (15210, 13735);
   é a mesma taxa ADM (o NIDO soma no "Total Taxa Adm"). "Taxa Adm" seguida de outro texto não conta.
 - Troca de conta à mão (11/2026): na tabela de pagamentos, qualquer repasse (mesmo com banco no extrato) pode ser
   mudado de conta ("Pagar pelo Itaú/Bradesco"); usa as mesmas `escolhas` do "sem banco" (`contaDoRepasse`), só em
-  memória, e a impressão mostra "Conta trocada à mão". (Criada para o 14481, que no fim estava certo: contrato
+  memória, e a impressão mostra "Conta trocada à mão". Trocada (02/12/2026): quadro vinho "Conta trocada à mão:
+  pagar pelo X" (tela e impressão) com "Voltar para o Y (como veio no extrato)", que só aparece depois da troca. (Criada para o 14481, que no fim estava certo: contrato
   dividido, uma metade em cada banco.)
 - Dupla checagem da soma (11/2026): ao ler um PDF de extratos, o app conta os extratos direto do texto
   ("Total Pendente Contrato N", `extratosNaoLidos`) e **recusa o arquivo** se não bater com o que foi lido (extrato
@@ -103,27 +118,38 @@ sistema NIDO. A conferência roda **no navegador, com regras fixas e sem IA** (`
   27/11/2026: multa rescisória + dif. de aluguel; antes o 2º extrato saía da soma).
 - Aviso de versão nova (11/2026): a cada 30 s e ao voltar para a aba, o app compara o `/assets/index-*.js` do
   index.html do servidor com o carregado (`AvisoAtualizacao.tsx`) e mostra "Atualizar agora". Atualizar limpa a tela.
-- Represados sem banco (26/11/2026): do FinanceiroSPL veio só a separação, sem Supabase. Os nomes (11) ficam no Secret
+- Represados sem banco (26/11/2026): do FinanceiroSPL veio só a separação, sem Supabase. Os nomes (12) ficam no Secret
   `REPRESADOS` (JSON com os nomes como no extrato; nunca no código). O nome tem de ser o inteiro do extrato:
   empresa com a razão social completa ("… Empreendimentos Imobiliarios LTDA"; nome curto não bate) e, em contrato
-  partilhado, cada proprietário separado. Gravado em 26/11/2026 com os 11 (as 2 empresas corrigidas para o nome
-  completo). Lista gravada (26/11/2026): Cintia Helena Manzoli Biazzi e Monica Regina Manzoli Lowy (partilhadas),
-  Space Flex Empreendimentos Imobiliarios LTDA, Iones Empreendimentos Imobiliarios LTDA, Francisca dos Anjos Custoias e
-  Faustino de Deus Custoias (partilhados), José Augusto Amaral, Natalia de Souza Amaral, Rosemeire Aparecida Teixeira,
-  Carlos Alberto Teixeira, Gilberto José Teixeira. Mudou a lista aqui = regravar o Secret (é ele que vale). Regravar: `npx wrangler secret put REPRESADOS --name hud` e colar `["Nome 1","Nome 2"]` (vale na hora). Ao "Conferir" e "Analisar de novo", o app
+  partilhado, cada proprietário separado. Gravado em 26/11/2026 com 11 e regravado em 04/12/2026 com os 12 da tabela `represados_nomes` do
+  FinanceiroSPL (entrou Carlo Bertolucci; Natalia com "Sousa", como lá). Lista gravada (04/12/2026): Carlo
+  Bertolucci, Cintia Helena Manzoli Biazzi e Monica Regina Manzoli Lowy (partilhadas), Space Flex Empreendimentos
+  Imobiliarios LTDA, Iones Empreendimentos Imobiliarios LTDA, Francisca dos Anjos Custoias e Faustino de Deus Custoias
+  (partilhados), José Augusto Amaral, Natalia de Sousa Amaral, Rosemeire Aparecida Teixeira, Carlos Alberto Teixeira,
+  Gilberto José Teixeira. Mudou a lista aqui = regravar o Secret (é ele que vale). Regravar: `npx wrangler secret put REPRESADOS --name hud` e colar `["Nome 1","Nome 2"]` (vale na hora). Ao "Conferir" e "Analisar de novo", o app
   manda os proprietários do lote para `POST /api/represados` (sem login, rate limit por IP) e recebe só os que estão na
   lista; `separarRepresados` tira os extratos deles e os recibos só deles (contrato dividido com quem não é represado
   fica nos dois). Comparação por `nomeSimples` (sem acento, maiúscula, espaço e pontuação). Secret ausente/inválido =
   a conferência não começa. Os separados só aparecem no relatório em "Represados desta leva (fora da soma)", na tela,
   e somem com a conferência, sem guardar de um dia para outro. A página "Represados" da lateral é só esqueleto (texto
   "em breve"): anexar os PDFs dos represados e conferir um proprietário por vez fica para quando o negócio pedir.
+- Total do NIDO × soma do app (02/12/2026): no relatório (só em "Todos", só na tela), a pessoa digita o total do lote
+  no NIDO e o app compara com o "Total a repassar" (`compararComNido`). Bate: ✓. Não bate: mostra a diferença e o que
+  tem exatamente esse valor entre o que ficou fora da soma (duas versões, já pago antes, represado da leva, excluído,
+  caução, **parte de proprietário que falta em contrato partilhado**) ou entrou a mais (lançamento manual, já pago
+  liberado), item a item ou um motivo inteiro. A parte que falta é estimada pelo que sobra de cada lançamento depois
+  das partes enviadas (`parteQueFalta`, folga de 1 centavo por lançamento; só quando a falta não tem motivo conhecido;
+  lançamento 100% de quem falta não aparece e fica fora da estimativa). O app **não decide**
+  o que o NIDO soma (ex.: se o lote inclui caução): só aponta. Nada fica guardado.
 - Testes usam só dados fictícios. **Nunca** versionar PDFs ou textos reais (têm CPF, nomes, contas).
 
 ## Pendências (aguardando o negócio)
 
-- Juros de condomínio são repassados mas **não** entram na base da taxa ADM (hoje o código soma todos os juros):
-  falta saber como a linha aparece no extrato e se a multa de condomínio segue a mesma regra. Perguntas para o
-  financeiro em `docs/REGRAS-PARA-FINANCEIRO.md`.
+- Juros/multa de condomínio não entram na base da taxa ADM (decidido em 01/12/2026), mas o código só reconhece a
+  linha se ela citar condomínio ou um espaço dele (`ehDoCondominio`): falta ver como "juros de condomínio" aparece
+  no extrato. Perguntas para o financeiro em `docs/REGRAS-PARA-FINANCEIRO.md`.
+- "Cobrança de Aluguel Diferido" (6469, 01/12/2026): o NIDO cobra taxa ADM sobre ela; o app não põe na base e acusa
+  divergência. Falta o financeiro dizer se entra.
 - Gerar a remessa de pagamento do Itaú (SISPAG CNAB 240) com os repasses que bateram 100% e estão "AGUARDANDO
   EFETIVAÇÃO": pausado a pedido do negócio. Faltam: tabela nome do banco → código, origem do "seu número", formas de
   pagamento além de transferência, onde guardar os dados da conta da Special (Secret no Worker) e validar com o Itaú.
